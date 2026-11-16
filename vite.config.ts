@@ -5,7 +5,7 @@ import path from 'path';
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  base: process.env.BASE_URL || '/e-motion/',
+  base: process.env.BASE_URL || '/EV-Analyser/',
   plugins: [react()],
   server: {
     allowedHosts: true,
