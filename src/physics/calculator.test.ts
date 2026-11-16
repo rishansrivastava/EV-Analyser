@@ -4,6 +4,7 @@ import {
   calculateCenterOfGravity,
   calculateAxleReactions,
   calculateWheelLoads,
+  estimateDynamicWheelLoads,
   GRAVITY_ACCELERATION
 } from './calculator';
 import { ChassisParameters, ComponentLoad } from '../types/chassis';
@@ -223,6 +224,58 @@ describe('Physics Calculation Engine - EV Chassis Load Distribution', () => {
     expect(tippingResults.wheelLoads.rr).toBeLessThan(0);
     expect(tippingResults.equilibrium.isValid).toBe(false);
     expect(tippingResults.equilibrium.warningMessage).toContain('wheel lift');
+  });
+
+  // 13. Dynamic Load Transfer - Acceleration, Braking, and Steering
+  describe('Dynamic Load Transfer Estimation', () => {
+    const components: ComponentLoad[] = [
+      { id: '1', name: 'Center Mass', mass: 1000, x: 1325, y: 0 }
+    ];
+    const staticResults = solveChassisLoadDistribution(defaultChassis, components);
+
+    it('returns exact static values when parked (speed=0, accel=0, steer=0)', () => {
+      const dynamic = estimateDynamicWheelLoads(defaultChassis, staticResults, 0, 0, 0);
+
+      expect(dynamic.axleLoads.frontN).toBeCloseTo(staticResults.axleReactions.frontForce, 2);
+      expect(dynamic.axleLoads.rearN).toBeCloseTo(staticResults.axleReactions.rearForce, 2);
+      expect(dynamic.wheelLoads.fl).toBeCloseTo(staticResults.wheelLoads.fl, 2);
+      expect(dynamic.wheelLoads.fr).toBeCloseTo(staticResults.wheelLoads.fr, 2);
+      expect(dynamic.wheelLoads.rl).toBeCloseTo(staticResults.wheelLoads.rl, 2);
+      expect(dynamic.wheelLoads.rr).toBeCloseTo(staticResults.wheelLoads.rr, 2);
+      expect(dynamic.isMoving).toBe(false);
+    });
+
+    it('transfers weight to the rear axle during forward acceleration', () => {
+      const dynamic = estimateDynamicWheelLoads(defaultChassis, staticResults, 2.0, 3.0, 0);
+
+      expect(dynamic.axleLoads.rearN).toBeGreaterThan(staticResults.axleReactions.rearForce);
+      expect(dynamic.axleLoads.frontN).toBeLessThan(staticResults.axleReactions.frontForce);
+      expect(dynamic.axleLoads.frontN + dynamic.axleLoads.rearN).toBeCloseTo(staticResults.totalWeightN, 2);
+    });
+
+    it('transfers weight to the front axle during braking / deceleration', () => {
+      const dynamic = estimateDynamicWheelLoads(defaultChassis, staticResults, 2.0, -4.0, 0);
+
+      expect(dynamic.axleLoads.frontN).toBeGreaterThan(staticResults.axleReactions.frontForce);
+      expect(dynamic.axleLoads.rearN).toBeLessThan(staticResults.axleReactions.rearForce);
+      expect(dynamic.axleLoads.frontN + dynamic.axleLoads.rearN).toBeCloseTo(staticResults.totalWeightN, 2);
+    });
+
+    it('transfers weight to outside wheels during cornering steering', () => {
+      // Steering left (positive steerAngle) at speed
+      const steerLeft = estimateDynamicWheelLoads(defaultChassis, staticResults, 4.0, 0, 0.4);
+
+      // Left turn => right wheels take more load
+      expect(steerLeft.wheelLoads.fr).toBeGreaterThan(steerLeft.wheelLoads.fl);
+      expect(steerLeft.wheelLoads.rr).toBeGreaterThan(steerLeft.wheelLoads.rl);
+
+      const totalWheels =
+        steerLeft.wheelLoads.fl +
+        steerLeft.wheelLoads.fr +
+        steerLeft.wheelLoads.rl +
+        steerLeft.wheelLoads.rr;
+      expect(totalWheels).toBeCloseTo(staticResults.totalWeightN, 1);
+    });
   });
 
 });

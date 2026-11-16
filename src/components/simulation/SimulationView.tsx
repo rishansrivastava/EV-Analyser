@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChassisParameters, ComponentLoad, CalculationResults } from '../../types/chassis';
+import { ChassisParameters, ComponentLoad, CalculationResults, DynamicLoadState } from '../../types/chassis';
 import { ChassisCanvas3D, CameraPreset } from './ChassisCanvas3D';
 import { SideTelemetryPanel } from './SideTelemetryPanel';
 import { RotateCcw, Box, Layers, Eye } from 'lucide-react';
@@ -32,6 +32,9 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('isometric');
   const [resetKey, setResetKey] = useState(0);
 
+  // Dynamic load state from 60FPS physics integration
+  const [dynamicState, setDynamicState] = useState<DynamicLoadState | null>(null);
+
   const handleUpdateMass = (id: string, mass: number) => {
     onUpdateComponent(id, { mass });
   };
@@ -39,6 +42,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   const handleResetCamera = () => {
     setCameraPreset('isometric');
     setResetKey((prev) => prev + 1);
+    setDynamicState(null);
   };
 
   return (
@@ -220,12 +224,14 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
             showValues={showValues}
             cameraPreset={cameraPreset}
             resetKey={resetKey}
+            onDynamicUpdate={setDynamicState}
           />
         </div>
 
         <div className="h-[480px] xl:h-[500px] 2xl:h-[580px]">
           <SideTelemetryPanel
             results={results}
+            dynamicState={dynamicState}
             components={components}
             onUpdateMass={handleUpdateMass}
           />

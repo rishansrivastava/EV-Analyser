@@ -6,7 +6,8 @@ import {
   AxleReactions,
   WheelLoads,
   EquilibriumValidation,
-  StaticAssumptions
+  StaticAssumptions,
+  DynamicLoadState
 } from '../types/chassis';
 
 export const GRAVITY_ACCELERATION = 9.81; // m/s²
@@ -193,5 +194,116 @@ export function solveChassisLoadDistribution(
     axleReactions,
     wheelLoads,
     equilibrium,
+  };
+}
+
+/**
+ * Estimates dynamic load transfer and individual wheel loads during vehicle acceleration,
+ * braking, and cornering steering maneuvers based on classical vehicle dynamics equations.
+ *
+ * Assumptions:
+ * - Quasi-static load transfer model with rigid chassis
+ * - Nominal center of gravity height (H_cg = 0.42 m above ground)
+ * - Steady-state lateral acceleration (ay = v² * tan(delta) / L)
+ * - No aerodynamic downforce, suspension anti-dive/anti-squat, or tire non-linear compliance
+ * - Estimated analytical physical model, not direct sensor hardware measurements
+ */
+export function estimateDynamicWheelLoads(
+  chassis: ChassisParameters,
+  staticResults: CalculationResults,
+  speedMs: number,
+  accelX: number,
+  steerAngleRad: number,
+  cgHeightM: number = 0.42
+): DynamicLoadState {
+  const L = Math.max(1.0, (chassis.wheelbase || 2650) / 1000);
+  const tf = Math.max(1.0, (chassis.trackF || 1580) / 1000);
+  const tr = Math.max(1.0, (chassis.trackR || 1580) / 1000);
+  const totalWeightN = staticResults.totalWeightN;
+  const totalMassKg = staticResults.totalMassKg;
+  const g = GRAVITY_ACCELERATION;
+
+  // 1. Longitudinal Load Transfer (Delta W_long = M * a_x * h_cg / L)
+  // Positive accelX transfers weight to the rear; braking transfers weight to the front
+  const deltaWLong = (totalMassKg * accelX * cgHeightM) / L;
+
+  let dynamicFrontAxle = staticResults.axleReactions.frontForce - deltaWLong;
+  let dynamicRearAxle = staticResults.axleReactions.rearForce + deltaWLong;
+
+  // Ensure non-negative axle reactions
+  dynamicFrontAxle = Math.max(0, Math.min(totalWeightN, dynamicFrontAxle));
+  dynamicRearAxle = Math.max(0, Math.min(totalWeightN, dynamicRearAxle));
+
+  // 2. Lateral Acceleration (a_y = v² * tan(steerAngle) / L)
+  // Positive steerAngle is Left turn => centrifugal force acts towards the right (outside)
+  const accelY = (Math.pow(speedMs, 2) * Math.tan(steerAngleRad)) / L;
+
+  // 3. Lateral Load Transfer across front and rear axles
+  // Delta W_lat = F_axle * (ay / g) * (h_cg / track)
+  const deltaWLatFront = dynamicFrontAxle * (accelY / g) * (cgHeightM / tf);
+  const deltaWLatRear = dynamicRearAxle * (accelY / g) * (cgHeightM / tr);
+
+  // Static lateral CG offset effect
+  const cgYm = (staticResults.cg.y || 0) / 1000;
+  const staticLatFront = tf > 0 ? (dynamicFrontAxle * cgYm) / tf : 0;
+  const staticLatRear = tr > 0 ? (dynamicRearAxle * cgYm) / tr : 0;
+
+  // Turning left (accelY > 0) transfers load from inside (left) to outside (right)
+  let fl = dynamicFrontAxle / 2 + staticLatFront - deltaWLatFront;
+  let fr = dynamicFrontAxle / 2 - staticLatFront + deltaWLatFront;
+  let rl = dynamicRearAxle / 2 + staticLatRear - deltaWLatRear;
+  let rr = dynamicRearAxle / 2 - staticLatRear + deltaWLatRear;
+
+  // Clamp individual wheel loads to >= 0 (wheel lift)
+  fl = Math.max(0, fl);
+  fr = Math.max(0, fr);
+  rl = Math.max(0, rl);
+  rr = Math.max(0, rr);
+
+  // Total current sum to preserve exact equilibrium
+  const sumWheels = fl + fr + rl + rr;
+  const normalizer = sumWheels > 0 && totalWeightN > 0 ? totalWeightN / sumWheels : 1;
+  fl *= normalizer;
+  fr *= normalizer;
+  rl *= normalizer;
+  rr *= normalizer;
+
+  const flPct = totalWeightN > 0 ? (fl / totalWeightN) * 100 : 0;
+  const frPct = totalWeightN > 0 ? (fr / totalWeightN) * 100 : 0;
+  const rlPct = totalWeightN > 0 ? (rl / totalWeightN) * 100 : 0;
+  const rrPct = totalWeightN > 0 ? (rr / totalWeightN) * 100 : 0;
+
+  const frontPct = totalWeightN > 0 ? (dynamicFrontAxle / totalWeightN) * 100 : 0;
+  const rearPct = totalWeightN > 0 ? (dynamicRearAxle / totalWeightN) * 100 : 0;
+
+  return {
+    speedKmh: speedMs * 3.6,
+    speedMs,
+    steerAngleDeg: (steerAngleRad * 180) / Math.PI,
+    steerAngleRad,
+    accelX,
+    accelY,
+    longitudinalTransferN: deltaWLong,
+    lateralTransferFrontN: deltaWLatFront,
+    lateralTransferRearN: deltaWLatRear,
+    axleLoads: {
+      frontN: dynamicFrontAxle,
+      rearN: dynamicRearAxle,
+      frontPct,
+      rearPct,
+    },
+    wheelLoads: {
+      fl,
+      fr,
+      rl,
+      rr,
+      flPct,
+      frPct,
+      rlPct,
+      rrPct,
+    },
+    totalWeightN,
+    totalMassKg,
+    isMoving: Math.abs(speedMs) > 0.05 || Math.abs(steerAngleRad) > 0.02,
   };
 }

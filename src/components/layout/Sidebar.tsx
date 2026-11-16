@@ -46,7 +46,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onSelectView, onOp
       </nav>
 
       <div className="px-6 pt-4 border-t border-outline-variant/30 flex justify-between items-center text-xs text-on-surface-variant">
-        <span>v2.4.1-CAE</span>
+        <span>All rights reserved by Rishan</span>
         <button
           onClick={onOpenResetModal}
           className="text-secondary-fixed hover:underline flex items-center gap-1 cursor-pointer"

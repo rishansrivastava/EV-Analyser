@@ -58,6 +58,28 @@ export interface CalculationResults {
   equilibrium: EquilibriumValidation;
 }
 
+export interface DynamicLoadState {
+  speedKmh: number;           // Current forward speed in km/h
+  speedMs: number;            // Current speed in m/s
+  steerAngleDeg: number;      // Current steer angle in degrees
+  steerAngleRad: number;      // Current steer angle in radians
+  accelX: number;             // Longitudinal acceleration in m/s² (positive = accel, negative = brake)
+  accelY: number;             // Lateral acceleration in m/s² (cornering centripetal acceleration)
+  longitudinalTransferN: number; // Front-to-rear load transfer in N
+  lateralTransferFrontN: number; // Left-to-right load transfer on front axle in N
+  lateralTransferRearN: number;  // Left-to-right load transfer on rear axle in N
+  axleLoads: {
+    frontN: number;
+    rearN: number;
+    frontPct: number;
+    rearPct: number;
+  };
+  wheelLoads: WheelLoads;     // Dynamic FL, FR, RL, RR in N and %
+  totalWeightN: number;       // Total vehicle load in N
+  totalMassKg: number;        // Total mass in kg
+  isMoving: boolean;          // Whether the vehicle is actively driving or cornering
+}
+
 export interface StaticAssumptions {
   rigidChassis: boolean;
   staticEquilibrium: boolean;

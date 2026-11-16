@@ -1,10 +1,15 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ChassisParameters } from '../../types/chassis';
 
 interface ProceduralEVChassisProps {
   chassis: ChassisParameters;
   showDimensions?: boolean;
+  steerAngle?: number;
+  wheelRoll?: number;
+  steerRef?: React.MutableRefObject<number>;
+  rollRef?: React.MutableRefObject<number>;
 }
 
 // Helical Coil Spring Component
@@ -64,7 +69,26 @@ const HelicalSpring: React.FC<{
   );
 };
 
-export const ProceduralEVChassis: React.FC<ProceduralEVChassisProps> = ({ chassis }) => {
+export const ProceduralEVChassis: React.FC<ProceduralEVChassisProps> = ({
+  chassis,
+  steerAngle = 0,
+  wheelRoll = 0,
+  steerRef,
+  rollRef,
+}) => {
+  const frontWheelsRef = useRef<(THREE.Group | null)[]>([]);
+  const rollingWheelsRef = useRef<(THREE.Group | null)[]>([]);
+
+  useFrame(() => {
+    const currentSteer = steerRef ? steerRef.current : steerAngle;
+    const currentRoll = rollRef ? rollRef.current : wheelRoll;
+    frontWheelsRef.current.forEach((g) => {
+      if (g) g.rotation.y = currentSteer;
+    });
+    rollingWheelsRef.current.forEach((g) => {
+      if (g) g.rotation.x = currentRoll;
+    });
+  });
   // Convert mm to meters (1 Three.js unit = 1 meter)
   const L = (chassis.wheelbase || 2650) / 1000;
   const Wf = (chassis.trackF || 1580) / 1000;
@@ -340,110 +364,126 @@ export const ProceduralEVChassis: React.FC<ProceduralEVChassisProps> = ({ chassi
       {/* 3. FOUR WHEEL & INDEPENDENT SUSPENSION ASSEMBLIES        */}
       {/* ======================================================== */}
       {[
-        { name: 'FL', x: Wf / 2, z: 0, isLeft: true },
-        { name: 'FR', x: -Wf / 2, z: 0, isLeft: false },
-        { name: 'RL', x: Wr / 2, z: L, isLeft: true },
-        { name: 'RR', x: -Wr / 2, z: L, isLeft: false },
-      ].map((w) => {
+        { name: 'FL', x: Wf / 2, z: 0, isLeft: true, isFront: true, fIdx: 0 },
+        { name: 'FR', x: -Wf / 2, z: 0, isLeft: false, isFront: true, fIdx: 1 },
+        { name: 'RL', x: Wr / 2, z: L, isLeft: true, isFront: false, fIdx: -1 },
+        { name: 'RR', x: -Wr / 2, z: L, isLeft: false, isFront: false, fIdx: -1 },
+      ].map((w, wIdx) => {
         const sideSign = w.isLeft ? 1 : -1;
         return (
           <group key={w.name} position={[w.x, tireRadius, w.z]}>
-            {/* 3.1 RUBBER TIRE WITH DARK CHARCOAL SATIN FINISH (#303741) */}
-            {/* Main Center Tire Tread */}
-            <mesh rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[tireRadius, tireRadius, tireWidth * 0.85, 32]} />
-              <meshStandardMaterial {...tireMaterialProps} />
-            </mesh>
-            {/* Outer Sidewall Bevel Rounding */}
-            <mesh position={[sideSign * (tireWidth * 0.44), 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[tireRadius * 0.96, tireRadius, tireWidth * 0.15, 32]} />
-              <meshStandardMaterial {...tireMaterialProps} />
-            </mesh>
-            {/* Inner Sidewall Bevel Rounding */}
-            <mesh position={[-sideSign * (tireWidth * 0.44), 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[tireRadius, tireRadius * 0.96, tireWidth * 0.15, 32]} />
-              <meshStandardMaterial {...tireMaterialProps} />
-            </mesh>
+            {/* Front Wheel Steer Pivot (steers front wheels left/right) */}
+            <group
+              ref={(el) => {
+                if (w.isFront && w.fIdx >= 0) frontWheelsRef.current[w.fIdx] = el;
+              }}
+              rotation={[0, w.isFront ? steerAngle : 0, 0]}
+            >
+              {/* Wheel & Rotor Roll Assembly (rolls forward/backward with vehicle motion) */}
+              <group
+                ref={(el) => {
+                  rollingWheelsRef.current[wIdx] = el;
+                }}
+                rotation={[wheelRoll, 0, 0]}
+              >
+                {/* 3.1 RUBBER TIRE WITH DARK CHARCOAL SATIN FINISH (#303741) */}
+                {/* Main Center Tire Tread */}
+                <mesh rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[tireRadius, tireRadius, tireWidth * 0.85, 32]} />
+                  <meshStandardMaterial {...tireMaterialProps} />
+                </mesh>
+                {/* Outer Sidewall Bevel Rounding */}
+                <mesh position={[sideSign * (tireWidth * 0.44), 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[tireRadius * 0.96, tireRadius, tireWidth * 0.15, 32]} />
+                  <meshStandardMaterial {...tireMaterialProps} />
+                </mesh>
+                {/* Inner Sidewall Bevel Rounding */}
+                <mesh position={[-sideSign * (tireWidth * 0.44), 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[tireRadius, tireRadius * 0.96, tireWidth * 0.15, 32]} />
+                  <meshStandardMaterial {...tireMaterialProps} />
+                </mesh>
 
-            {/* 3.2 DETAILED SILVER ALLOY RIM (#D1D5DB) */}
-            {/* Rim Outer Barrel */}
-            <mesh rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[rimRadius, rimRadius, tireWidth + 0.012, 28]} />
-              <meshStandardMaterial {...rimMaterialProps} />
-            </mesh>
-            {/* Rim Inner Drop Center Ring */}
-            <mesh position={[sideSign * (tireWidth * 0.42), 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-              <ringGeometry args={[rimRadius * 0.88, rimRadius, 32]} />
-              <meshStandardMaterial {...rimMaterialProps} side={THREE.DoubleSide} />
-            </mesh>
-
-            {/* 10-Spoke Aerodynamic Alloy Turbine Pattern (#D1D5DB) */}
-            {[0, 36, 72, 108, 144, 180, 216, 252, 288, 324].map((angle, sIdx) => {
-              const rad = (angle * Math.PI) / 180;
-              return (
-                <mesh
-                  key={sIdx}
-                  position={[
-                    sideSign * (tireWidth / 2 + 0.01),
-                    Math.sin(rad) * (rimRadius * 0.46),
-                    Math.cos(rad) * (rimRadius * 0.46),
-                  ]}
-                  rotation={[rad, 0, sideSign * 0.06]}
-                >
-                  <boxGeometry args={[0.02, rimRadius * 0.72, 0.036]} />
+                {/* 3.2 DETAILED SILVER ALLOY RIM (#D1D5DB) */}
+                {/* Rim Outer Barrel */}
+                <mesh rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[rimRadius, rimRadius, tireWidth + 0.012, 28]} />
                   <meshStandardMaterial {...rimMaterialProps} />
                 </mesh>
-              );
-            })}
-
-            {/* Central Wheel Hub Cap */}
-            <mesh position={[sideSign * (tireWidth / 2 + 0.016), 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[0.052, 0.052, 0.022, 20]} />
-              <meshStandardMaterial color="#4b5563" metalness={0.9} roughness={0.2} />
-            </mesh>
-
-            {/* 5 Wheel Lug Nuts (Polished Steel #F3F4F6) */}
-            {[0, 72, 144, 216, 288].map((angle, lIdx) => {
-              const rad = (angle * Math.PI) / 180;
-              return (
-                <mesh
-                  key={`lug-${lIdx}`}
-                  position={[
-                    sideSign * (tireWidth / 2 + 0.024),
-                    Math.sin(rad) * 0.033,
-                    Math.cos(rad) * 0.033,
-                  ]}
-                  rotation={[0, 0, Math.PI / 2]}
-                >
-                  <cylinderGeometry args={[0.008, 0.008, 0.016, 6]} />
-                  <meshStandardMaterial color="#f3f4f6" metalness={0.98} roughness={0.08} />
+                {/* Rim Inner Drop Center Ring */}
+                <mesh position={[sideSign * (tireWidth * 0.42), 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                  <ringGeometry args={[rimRadius * 0.88, rimRadius, 32]} />
+                  <meshStandardMaterial {...rimMaterialProps} side={THREE.DoubleSide} />
                 </mesh>
-              );
-            })}
 
-            {/* 3.3 METALLIC SILVER-GREY BRAKE ROTOR DISC & RED PERFORMANCE CALIPER */}
-            {/* Ventilated Brake Rotor Disc (#E2E8F0) */}
-            <mesh position={[-sideSign * 0.045, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[0.165, 0.165, 0.024, 28]} />
-              <meshStandardMaterial {...brakeDiscProps} />
-            </mesh>
-            {/* Brake Disc Center Mounting Hat (Titanium Grey #9CA3AF) */}
-            <mesh position={[-sideSign * 0.035, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[0.082, 0.082, 0.038, 20]} />
-              <meshStandardMaterial {...suspensionMetalProps} />
-            </mesh>
+                {/* 10-Spoke Aerodynamic Alloy Turbine Pattern (#D1D5DB) */}
+                {[0, 36, 72, 108, 144, 180, 216, 252, 288, 324].map((angle, sIdx) => {
+                  const rad = (angle * Math.PI) / 180;
+                  return (
+                    <mesh
+                      key={sIdx}
+                      position={[
+                        sideSign * (tireWidth / 2 + 0.01),
+                        Math.sin(rad) * (rimRadius * 0.46),
+                        Math.cos(rad) * (rimRadius * 0.46),
+                      ]}
+                      rotation={[rad, 0, sideSign * 0.06]}
+                    >
+                      <boxGeometry args={[0.02, rimRadius * 0.72, 0.036]} />
+                      <meshStandardMaterial {...rimMaterialProps} />
+                    </mesh>
+                  );
+                })}
 
-            {/* Performance Red Brake Caliper (#DC2626) */}
-            <group position={[-sideSign * 0.045, 0.11, 0.07]} rotation={[0, 0, sideSign * 0.15]}>
-              <mesh>
-                <boxGeometry args={[0.058, 0.098, 0.135]} />
-                <meshStandardMaterial {...brakeCaliperProps} />
-              </mesh>
-              {/* Caliper Piston Emboss */}
-              <mesh position={[sideSign * 0.032, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-                <cylinderGeometry args={[0.022, 0.022, 0.012, 16]} />
-                <meshStandardMaterial color="#b91c1c" metalness={0.6} roughness={0.3} />
-              </mesh>
+                {/* Central Wheel Hub Cap */}
+                <mesh position={[sideSign * (tireWidth / 2 + 0.016), 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[0.052, 0.052, 0.022, 20]} />
+                  <meshStandardMaterial color="#4b5563" metalness={0.9} roughness={0.2} />
+                </mesh>
+
+                {/* 5 Wheel Lug Nuts (Polished Steel #F3F4F6) */}
+                {[0, 72, 144, 216, 288].map((angle, lIdx) => {
+                  const rad = (angle * Math.PI) / 180;
+                  return (
+                    <mesh
+                      key={`lug-${lIdx}`}
+                      position={[
+                        sideSign * (tireWidth / 2 + 0.024),
+                        Math.sin(rad) * 0.033,
+                        Math.cos(rad) * 0.033,
+                      ]}
+                      rotation={[0, 0, Math.PI / 2]}
+                    >
+                      <cylinderGeometry args={[0.008, 0.008, 0.016, 6]} />
+                      <meshStandardMaterial color="#f3f4f6" metalness={0.98} roughness={0.08} />
+                    </mesh>
+                  );
+                })}
+
+                {/* 3.3 METALLIC SILVER-GREY BRAKE ROTOR DISC & RED PERFORMANCE CALIPER */}
+                {/* Ventilated Brake Rotor Disc (#E2E8F0) */}
+                <mesh position={[-sideSign * 0.045, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[0.165, 0.165, 0.024, 28]} />
+                  <meshStandardMaterial {...brakeDiscProps} />
+                </mesh>
+                {/* Brake Disc Center Mounting Hat (Titanium Grey #9CA3AF) */}
+                <mesh position={[-sideSign * 0.035, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[0.082, 0.082, 0.038, 20]} />
+                  <meshStandardMaterial {...suspensionMetalProps} />
+                </mesh>
+              </group>
+
+              {/* Performance Red Brake Caliper (#DC2626) - steers with wheel upright */}
+              <group position={[-sideSign * 0.045, 0.11, 0.07]} rotation={[0, 0, sideSign * 0.15]}>
+                <mesh>
+                  <boxGeometry args={[0.058, 0.098, 0.135]} />
+                  <meshStandardMaterial {...brakeCaliperProps} />
+                </mesh>
+                {/* Caliper Piston Emboss */}
+                <mesh position={[sideSign * 0.032, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[0.022, 0.022, 0.012, 16]} />
+                  <meshStandardMaterial color="#b91c1c" metalness={0.6} roughness={0.3} />
+                </mesh>
+              </group>
             </group>
 
             {/* 3.4 SUSPENSION WISHBONES, UPRIGHT & DRIVE AXLE (Titanium Grey #9CA3AF) */}
