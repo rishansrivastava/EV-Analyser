@@ -90,13 +90,13 @@ export const ProceduralEVChassis: React.FC<ProceduralEVChassisProps> = ({
     });
   });
   // Convert mm to meters (1 Three.js unit = 1 meter)
-  const L = (chassis.wheelbase || 2650) / 1000;
-  const Wf = (chassis.trackF || 1580) / 1000;
-  const Wr = (chassis.trackR || 1580) / 1000;
-  const totalLength = (chassis.length || 4200) / 1000;
-  const totalWidth = (chassis.width || 1900) / 1000;
-  const ohF = (chassis.ohF || 850) / 1000;
-  const ohR = (chassis.ohR || 700) / 1000;
+  const L = (chassis.wheelbase > 0 ? chassis.wheelbase : 2650) / 1000;
+  const Wf = (chassis.trackF > 0 ? chassis.trackF : 1580) / 1000;
+  const Wr = (chassis.trackR > 0 ? chassis.trackR : 1580) / 1000;
+  const totalLength = (chassis.length > 0 ? chassis.length : 4200) / 1000;
+  const totalWidth = (chassis.width > 0 ? chassis.width : 1900) / 1000;
+  const ohF = (typeof chassis.ohF === 'number' && chassis.ohF >= 0 ? chassis.ohF : 850) / 1000;
+  const ohR = (typeof chassis.ohR === 'number' && chassis.ohR >= 0 ? chassis.ohR : 700) / 1000;
 
   // Frame Z bounds: Front bumper at -ohF, Rear bumper at L + ohR
   const zFrontBumper = -ohF;
@@ -110,12 +110,12 @@ export const ProceduralEVChassis: React.FC<ProceduralEVChassisProps> = ({
   const rimRadius = 0.22;  // 220 mm rim radius
 
   // Skateboard Battery tray dimensions
-  const batteryWidth = Math.max(0.7, totalWidth * 0.58);
-  const batteryLength = Math.max(1.2, L * 0.72);
+  const batteryWidth = Math.max(0.35, totalWidth * 0.58);
+  const batteryLength = Math.max(0.45, L * 0.72);
   const batteryZCenter = L / 2;
 
   // Frame rail width spacing
-  const railSpacingX = Math.max(0.65, totalWidth * 0.48);
+  const railSpacingX = Math.max(0.35, totalWidth * 0.48);
 
   // ==========================================================
   // PHASE 4.2 AUTOMOTIVE ENGINEERING METALLIC GREY & SILVER PALETTE

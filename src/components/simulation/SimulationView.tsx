@@ -18,14 +18,14 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   results,
   onUpdateComponent,
 }) => {
-  // Independent visual layer controls (prioritize 3D vehicle visibility by default)
+  // Independent visual layer controls (all visualization layers enabled by default)
   const [showLoadArrows, setShowLoadArrows] = useState(true);
-  const [showLoadLabels, setShowLoadLabels] = useState(false); // Disabled by default to prevent vehicle obstruction
+  const [showLoadLabels, setShowLoadLabels] = useState(true);
   const [showWheelArrows, setShowWheelArrows] = useState(true);
-  const [showWheelLabels, setShowWheelLabels] = useState(false); // Disabled by default
+  const [showWheelLabels, setShowWheelLabels] = useState(true);
   const [showCG, setShowCG] = useState(true);
-  const [showCGLabel, setShowCGLabel] = useState(false); // Disabled by default
-  const [showDimensions, setShowDimensions] = useState(false); // Disabled by default
+  const [showCGLabel, setShowCGLabel] = useState(true);
+  const [showDimensions, setShowDimensions] = useState(true);
   const [showValues, setShowValues] = useState(true);
 
   // Camera preset and reset trigger

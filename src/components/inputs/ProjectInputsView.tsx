@@ -3,7 +3,7 @@ import { ChassisParameters, ComponentLoad, CalculationResults } from '../../type
 import { ChassisParametersForm } from './ChassisParametersForm';
 import { AppliedLoadsTable } from './AppliedLoadsTable';
 import { InputSummary } from './InputSummary';
-import { ChassisPreview } from './ChassisPreview';
+import { ChassisCADWorkspace3D } from './ChassisCADWorkspace3D';
 import { validateChassisParameters, validateComponentMatrix } from '../../physics/validator';
 import { Play } from 'lucide-react';
 
@@ -29,6 +29,7 @@ export const ProjectInputsView: React.FC<ProjectInputsViewProps> = ({
   onNavigateToSimulation,
 }) => {
   const [validationError, setValidationError] = useState<string | undefined>(undefined);
+  const [selectedComponentId, setSelectedComponentId] = useState<string | null>(null);
 
   const handleRunAnalysis = () => {
     const chassisVal = validateChassisParameters(chassis);
@@ -73,7 +74,7 @@ export const ProjectInputsView: React.FC<ProjectInputsViewProps> = ({
 
       {/* Main Inputs Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
-        {/* Left Column: Form, Table, Live Preview */}
+        {/* Left Column: Form & Loads Table */}
         <div className="xl:col-span-2 space-y-6">
           <ChassisParametersForm chassis={chassis} onChange={onUpdateChassis} />
           <AppliedLoadsTable
@@ -81,8 +82,9 @@ export const ProjectInputsView: React.FC<ProjectInputsViewProps> = ({
             onUpdateComponent={onUpdateComponent}
             onAddComponent={onAddComponent}
             onRemoveComponent={onRemoveComponent}
+            selectedComponentId={selectedComponentId}
+            onSelectComponent={setSelectedComponentId}
           />
-          <ChassisPreview chassis={chassis} components={components} cg={results.cg} />
         </div>
 
         {/* Right Column: Summary & Quick Actions */}
@@ -95,6 +97,15 @@ export const ProjectInputsView: React.FC<ProjectInputsViewProps> = ({
           />
         </div>
       </div>
+
+      {/* Full-Width Interactive 3D CAD Geometry Workspace */}
+      <ChassisCADWorkspace3D
+        chassis={chassis}
+        components={components}
+        results={results}
+        selectedComponentId={selectedComponentId}
+        onSelectComponent={setSelectedComponentId}
+      />
     </div>
   );
 };
