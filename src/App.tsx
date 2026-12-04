@@ -7,7 +7,7 @@ import { ProjectInputsView } from './components/inputs/ProjectInputsView';
 import { SimulationView } from './components/simulation/SimulationView';
 import { AnalysisView } from './components/analysis/AnalysisView';
 import { ReportsView } from './components/reports/ReportsView';
-import { ViewPlaceholder } from './components/views/Placeholders';
+import { DashboardView } from './components/dashboard/DashboardView';
 import { ResetModal } from './components/common/ResetModal';
 
 export const DEFAULT_DEMO_CHASSIS: ChassisParameters = {
@@ -30,7 +30,7 @@ export const DEFAULT_DEMO_COMPONENTS: ComponentLoad[] = [
 
 export default function App() {
   const getInitialTab = (): ViewTab => {
-    const hash = window.location.hash.replace('#', '') as ViewTab;
+    const hash = window.location.hash.replace(/^#\/?/, '') as ViewTab;
     if (['inputs', 'simulation', 'dashboard', 'analysis', 'reports'].includes(hash)) {
       return hash;
     }
@@ -43,9 +43,11 @@ export default function App() {
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
 
   useEffect(() => {
-    window.location.hash = activeView;
+    if (window.location.hash !== `#${activeView}`) {
+      window.location.hash = activeView;
+    }
     const handleHashChange = () => {
-      const hash = window.location.hash.replace('#', '') as ViewTab;
+      const hash = window.location.hash.replace(/^#\/?/, '') as ViewTab;
       if (['inputs', 'simulation', 'dashboard', 'analysis', 'reports'].includes(hash)) {
         setActiveView(hash);
       }
@@ -118,11 +120,12 @@ export default function App() {
         )}
 
         {activeView === 'dashboard' && (
-          <ViewPlaceholder
-            title="Dashboard Overview"
-            phase="Unlocked in Phase 4"
-            description="Overall summary dashboard metrics will render here."
-            onGoToInputs={() => setActiveView('inputs')}
+          <DashboardView
+            chassis={chassis}
+            components={components}
+            results={results}
+            onNavigate={setActiveView}
+            onRestoreDemo={handleResetProject}
           />
         )}
 
