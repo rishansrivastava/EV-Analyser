@@ -12,6 +12,7 @@
   "dependencies": {
     "@react-three/drei": "^9.121.5",
     "@react-three/fiber": "^8.17.10",
+    "@supabase/supabase-js": "^2.120.0",
     "@types/three": "^0.186.0",
     "lucide-react": "^0.344.0",
     "react": "^18.2.0",

@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { ChassisParameters, ComponentLoad, CalculationResults } from '../../types/chassis';
+import type { ProjectRow } from '../../types/database';
 import { ViewTab } from '../layout/Sidebar';
 import { ChassisPreview } from '../inputs/ChassisPreview';
 import { validateChassisParameters, validateComponentMatrix } from '../../physics/validator';
@@ -32,19 +33,27 @@ import {
 } from 'lucide-react';
 
 interface DashboardViewProps {
+  project?: ProjectRow | null;
   chassis: ChassisParameters;
   components: ComponentLoad[];
   results: CalculationResults;
+  simulationSnapshotCount?: number;
+  savedReportCount?: number;
   onNavigate: (view: ViewTab) => void;
   onRestoreDemo?: () => void;
+  onManageProjects?: () => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
+  project,
   chassis,
   components,
   results,
+  simulationSnapshotCount = 0,
+  savedReportCount = 0,
   onNavigate,
   onRestoreDemo,
+  onManageProjects,
 }) => {
   const { totalMassKg, totalWeightN, cg, axleReactions, wheelLoads, equilibrium } = results;
 
@@ -157,16 +166,32 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="flex items-center gap-2">
                 <FolderKanban className="w-5 h-5 text-secondary-fixed" />
                 <h1 className="text-lg sm:text-xl font-bold text-on-surface">
-                  Project: EV Chassis
+                  Project: {project?.name || 'EV Chassis'}
                 </h1>
               </div>
               <span className="px-2.5 py-0.5 rounded text-[11px] font-bold bg-secondary-container/20 text-secondary-fixed border border-secondary-container/40">
                 STATIC LOAD OVERVIEW
               </span>
+              {project?.is_archived && (
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-950/60 text-amber-300 border border-amber-500/40">
+                  ARCHIVED
+                </span>
+              )}
+              {onManageProjects && (
+                <button
+                  type="button"
+                  onClick={onManageProjects}
+                  className="text-[11px] text-secondary-fixed hover:underline cursor-pointer"
+                >
+                  Switch / Manage
+                </button>
+              )}
             </div>
 
             <p className="text-xs text-on-surface-variant font-sans">
-              E-MOTION EV Chassis Load Distribution Analyzer — static 2D rigid-body equilibrium summary and workspace navigation.
+              {project?.description
+                ? project.description
+                : 'E-MOTION EV Chassis Load Distribution Analyzer — static 2D rigid-body equilibrium summary and workspace navigation.'}
             </p>
 
             {/* Status Indicators Row */}
@@ -205,6 +230,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-outline-variant/40 bg-surface-container text-on-surface-variant">
                 Loads: {components.length} {components.length === 1 ? 'component' : 'components'}
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-outline-variant/40 bg-surface-container text-on-surface-variant">
+                Saved: {simulationSnapshotCount} snapshots • {savedReportCount} reports
               </span>
             </div>
           </div>
@@ -765,7 +793,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="space-y-2.5 text-xs">
             <div className="flex items-center justify-between p-3 bg-surface-container rounded-lg border border-outline-variant/20">
               <span className="text-on-surface-variant">Active Project</span>
-              <span className="font-bold text-on-surface">EV Chassis</span>
+              <span className="font-bold text-on-surface">{project?.name || 'EV Chassis'}</span>
             </div>
 
             <div className="flex items-center justify-between p-3 bg-surface-container rounded-lg border border-outline-variant/20">

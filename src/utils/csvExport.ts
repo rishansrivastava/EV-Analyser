@@ -151,6 +151,39 @@ export function generateChassisAnalysisCSV(
 }
 
 /**
+ * Creates a UTF-8 BOM encoded CSV Blob from the canonical CAE analysis output.
+ */
+export function createChassisAnalysisCSVBlob(
+  chassis: ChassisParameters,
+  components: ComponentLoad[],
+  results: CalculationResults,
+  timestamp: string = new Date().toISOString()
+): Blob {
+  const csvContent = generateChassisAnalysisCSV(chassis, components, results, timestamp);
+  // Prepend UTF-8 BOM for Microsoft Excel / Numbers compatibility
+  return new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+}
+
+/**
+ * Triggers a browser download for any Blob and releases its object URL after the
+ * browser has initiated the download stream.
+ */
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.rel = 'noopener noreferrer';
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  setTimeout(() => {
+    link.remove();
+    URL.revokeObjectURL(url);
+  }, 1500);
+}
+
+/**
  * Triggers a browser file download of the generated CSV string with UTF-8 BOM.
  */
 export function downloadChassisAnalysisCSV(
@@ -158,17 +191,8 @@ export function downloadChassisAnalysisCSV(
   components: ComponentLoad[],
   results: CalculationResults,
   filename: string = 'emotion_ev_chassis_load_analysis.csv'
-): void {
-  const csvContent = generateChassisAnalysisCSV(chassis, components, results);
-  // Prepend UTF-8 BOM for Microsoft Excel / Numbers compatibility
-  const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.setAttribute('href', url);
-  link.setAttribute('download', filename);
-  link.style.visibility = 'hidden';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+): Blob {
+  const blob = createChassisAnalysisCSVBlob(chassis, components, results);
+  triggerBlobDownload(blob, filename);
+  return blob;
 }

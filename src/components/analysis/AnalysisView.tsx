@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ChassisParameters, ComponentLoad, CalculationResults } from '../../types/chassis';
 import {
   BarChart,
@@ -20,6 +20,7 @@ import {
   Play,
   Sliders,
   HelpCircle,
+  Camera,
 } from 'lucide-react';
 
 interface AnalysisViewProps {
@@ -29,6 +30,7 @@ interface AnalysisViewProps {
   onNavigateToSimulation: () => void;
   onNavigateToReports: () => void;
   onNavigateToInputs: () => void;
+  onSaveSnapshot?: () => Promise<void>;
 }
 
 export const AnalysisView: React.FC<AnalysisViewProps> = ({
@@ -38,7 +40,28 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
   onNavigateToSimulation,
   onNavigateToReports,
   onNavigateToInputs,
+  onSaveSnapshot,
 }) => {
+  const [savingSnapshot, setSavingSnapshot] = useState(false);
+  const [snapshotStatus, setSnapshotStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const handleSaveSnapshot = async () => {
+    if (!onSaveSnapshot) return;
+    setSavingSnapshot(true);
+    setSnapshotStatus(null);
+    try {
+      await onSaveSnapshot();
+      setSnapshotStatus({ type: 'success', text: 'Analysis snapshot saved to Supabase.' });
+      setTimeout(() => setSnapshotStatus(null), 4000);
+    } catch (err) {
+      setSnapshotStatus({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to save snapshot.',
+      });
+    } finally {
+      setSavingSnapshot(false);
+    }
+  };
   const { totalMassKg, totalWeightN, cg, axleReactions, wheelLoads, equilibrium } = results;
 
   const totalWeightKn = totalWeightN / 1000;
@@ -164,7 +187,18 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          {onSaveSnapshot && (
+            <button
+              type="button"
+              onClick={() => void handleSaveSnapshot()}
+              disabled={savingSnapshot}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-surface-container-high hover:bg-surface-bright text-secondary-fixed rounded-lg border border-outline-variant/40 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              <span>{savingSnapshot ? 'Saving...' : 'Save Snapshot'}</span>
+            </button>
+          )}
           <button
             onClick={onNavigateToSimulation}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-surface-container-high hover:bg-surface-bright text-secondary-fixed rounded-lg border border-outline-variant/40 transition-colors cursor-pointer"
@@ -179,6 +213,21 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
           </button>
         </div>
       </div>
+
+      {snapshotStatus && (
+        <div
+          className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
+            snapshotStatus.type === 'success'
+              ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
+              : 'bg-error-container/50 border-error/50 text-on-error-container'
+          }`}
+        >
+          <span>{snapshotStatus.text}</span>
+          <button type="button" onClick={() => setSnapshotStatus(null)} className="cursor-pointer">
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Warning Banner if Equilibrium Failed */}
       {!equilibrium.isValid && (

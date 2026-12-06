@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { ChassisParameters, ComponentLoad, CalculationResults, DynamicLoadState } from '../../types/chassis';
+import type { SimulationResultRow } from '../../types/database';
 import { ChassisCanvas3D, CameraPreset } from './ChassisCanvas3D';
 import { SideTelemetryPanel } from './SideTelemetryPanel';
-import { RotateCcw, Box, Layers, Eye } from 'lucide-react';
+import { RotateCcw, Box, Layers, Eye, Camera, Trash2, CheckCircle2, AlertTriangle } from 'lucide-react';
 
 interface SimulationViewProps {
   chassis: ChassisParameters;
@@ -10,6 +11,9 @@ interface SimulationViewProps {
   results: CalculationResults;
   onUpdateComponent: (id: string, updated: Partial<ComponentLoad>) => void;
   onResetProject?: () => void;
+  simulationSnapshots?: SimulationResultRow[];
+  onSaveSnapshot?: () => Promise<void>;
+  onDeleteSnapshot?: (snapshotId: string) => Promise<void>;
 }
 
 export const SimulationView: React.FC<SimulationViewProps> = ({
@@ -17,6 +21,9 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   components,
   results,
   onUpdateComponent,
+  simulationSnapshots = [],
+  onSaveSnapshot,
+  onDeleteSnapshot,
 }) => {
   // Independent visual layer controls (all visualization layers enabled by default)
   const [showLoadArrows, setShowLoadArrows] = useState(true);
@@ -34,6 +41,26 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
 
   // Dynamic load state from 60FPS physics integration
   const [dynamicState, setDynamicState] = useState<DynamicLoadState | null>(null);
+  const [savingSnapshot, setSavingSnapshot] = useState(false);
+  const [snapshotFeedback, setSnapshotFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const handleSaveSnapshot = async () => {
+    if (!onSaveSnapshot) return;
+    setSavingSnapshot(true);
+    setSnapshotFeedback(null);
+    try {
+      await onSaveSnapshot();
+      setSnapshotFeedback({ type: 'success', text: 'Static equilibrium snapshot saved to Supabase.' });
+      setTimeout(() => setSnapshotFeedback(null), 4000);
+    } catch (err) {
+      setSnapshotFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to save simulation snapshot.',
+      });
+    } finally {
+      setSavingSnapshot(false);
+    }
+  };
 
   const handleUpdateMass = (id: string, mass: number) => {
     onUpdateComponent(id, { mass });
@@ -107,6 +134,19 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
           >
             <RotateCcw className="w-3.5 h-3.5 text-secondary-fixed" /> RESET CAMERA
           </button>
+
+          {onSaveSnapshot && (
+            <button
+              type="button"
+              onClick={() => void handleSaveSnapshot()}
+              disabled={savingSnapshot}
+              title="Save current static equilibrium calculation snapshot to database"
+              className="flex items-center gap-1.5 bg-secondary-container text-on-secondary-container px-3 py-2 rounded-lg font-bold hover:brightness-110 transition-all cursor-pointer disabled:opacity-50"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              <span>{savingSnapshot ? 'SAVING...' : 'SAVE SNAPSHOT'}</span>
+            </button>
+          )}
         </div>
 
         {/* Right: Independent Visual Layer Toggles */}
@@ -237,6 +277,84 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
           />
         </div>
       </div>
+
+      {/* Explicit Snapshot Feedback */}
+      {snapshotFeedback && (
+        <div
+          className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
+            snapshotFeedback.type === 'success'
+              ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
+              : 'bg-error-container/50 border-error/50 text-on-error-container'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {snapshotFeedback.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            )}
+            <span>{snapshotFeedback.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSnapshotFeedback(null)}
+            className="text-on-surface-variant hover:text-white cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* Saved Static Simulation Snapshots History */}
+      {onSaveSnapshot && (
+        <div className="bg-surface-container-low p-5 rounded-xl border border-outline-variant/30 shadow-xl space-y-3 text-xs">
+          <div className="flex items-center justify-between border-b border-outline-variant/20 pb-2.5">
+            <span className="font-bold text-on-surface">
+              Saved Static Simulation Snapshots ({simulationSnapshots.length})
+            </span>
+            <span className="text-[11px] font-sans text-on-surface-variant">
+              Persisted explicitly on request (2D static solver baseline, excluding 60 FPS driving frames)
+            </span>
+          </div>
+
+          {simulationSnapshots.length === 0 ? (
+            <div className="bg-surface-container p-4 rounded-lg border border-dashed border-outline-variant/40 text-center text-on-surface-variant font-sans">
+              No saved simulation snapshots for this project yet. Click &ldquo;SAVE SNAPSHOT&rdquo; to record the current static equilibrium results.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {simulationSnapshots.slice(0, 6).map((snap) => (
+                <div
+                  key={snap.id}
+                  className="bg-surface-container p-3 rounded-lg border border-outline-variant/30 flex items-start justify-between gap-2"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="font-bold text-secondary-fixed">
+                      {snap.total_mass_kg.toFixed(1)} kg • {snap.front_pct.toFixed(1)}% F / {snap.rear_pct.toFixed(1)}% R
+                    </div>
+                    <div className="text-[11px] text-on-surface-variant">
+                      CG: ({Math.round(snap.cg_x_mm)}, {Math.round(snap.cg_y_mm)}) mm
+                    </div>
+                    <div className="text-[10px] text-on-surface-variant/80">
+                      {new Date(snap.created_at).toLocaleString()}
+                    </div>
+                  </div>
+                  {onDeleteSnapshot && (
+                    <button
+                      type="button"
+                      onClick={() => void onDeleteSnapshot(snap.id)}
+                      title="Delete snapshot"
+                      className="p-1.5 text-error hover:bg-error-container/50 rounded cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };
